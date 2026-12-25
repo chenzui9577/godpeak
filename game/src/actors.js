@@ -157,6 +157,93 @@ export function drawWolf(ctx, x, y, u, opts = {}) {
   ctx.beginPath(); ctx.arc(hx + 0.38 * f * u, hy - 0.28 * u, 0.17 * u, 0, 7); ctx.fill();
 }
 
+// Miso, the shore dog who adopts the climber and follows the whole route.
+export function drawDog(ctx, x, y, u, opts = {}) {
+  const { phase = 0, facing = 1, time = 0 } = opts;
+  shadow(ctx, x, y, 1.25 * u);
+  const f = facing || 1;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#8a5a34'; ctx.lineWidth = Math.max(1.2, 0.34 * u);
+  for (const [lx, ph] of [[-0.8, 0], [-0.45, Math.PI], [0.7, Math.PI], [1.0, 0]]) {
+    ctx.beginPath(); ctx.moveTo(x + lx * f * u, y - 1.15 * u);
+    ctx.lineTo(x + lx * f * u + Math.sin(phase + ph) * 0.45 * u, y); ctx.stroke();
+  }
+  ctx.fillStyle = '#a8703e';
+  ctx.beginPath(); ctx.ellipse(x, y - 1.55 * u, 1.45 * u, 0.78 * u, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#c98a4a';
+  ctx.beginPath(); ctx.ellipse(x + 0.35 * f * u, y - 1.35 * u, 1.05 * u, 0.55 * u, 0, 0, 7); ctx.fill();
+  // Wagging tail.
+  const wag = Math.sin(time * 11) * 0.5 * u;
+  ctx.strokeStyle = '#8a5a34'; ctx.lineWidth = Math.max(1.2, 0.4 * u);
+  ctx.beginPath(); ctx.moveTo(x - 1.35 * f * u, y - 1.9 * u);
+  ctx.quadraticCurveTo(x - 2.1 * f * u, y - 2.6 * u + wag, x - 2.3 * f * u, y - 1.9 * u + wag); ctx.stroke();
+  // Head, floppy ear, red bandana.
+  const hx = x + 1.65 * f * u, hy = y - 2.25 * u;
+  ctx.fillStyle = '#b57a3e';
+  ctx.beginPath(); ctx.arc(hx, hy, 0.72 * u, 0, 7); ctx.fill();
+  poly(ctx, [[hx + 0.3 * f * u, hy - 0.2 * u], [hx + 1.35 * f * u, hy + 0.22 * u], [hx + 0.35 * f * u, hy + 0.55 * u]], '#a8703e');
+  ctx.fillStyle = '#241f22';
+  ctx.beginPath(); ctx.arc(hx + 1.3 * f * u, hy + 0.18 * u, 0.16 * u, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(hx + 0.3 * f * u, hy - 0.22 * u, 0.13 * u, 0, 7); ctx.fill();
+  poly(ctx, [[hx - 0.55 * u, hy - 0.55 * u], [hx - 0.15 * u, hy - 1.35 * u], [hx + 0.35 * u, hy - 0.5 * u]], '#7a4a26');
+  poly(ctx, [[hx - 0.75 * u, hy + 0.55 * u], [hx + 0.55 * u, hy + 0.55 * u], [hx - 0.1 * u, hy + 1.35 * u]], '#b03a2a');
+}
+
+// A pine-dark bear: the miniboss between the lodge and the snowline.
+export function drawBear(ctx, x, y, u, opts = {}) {
+  const { phase = 0, facing = 1, hurt = 0, time = 0 } = opts;
+  shadow(ctx, x, y, 2.9 * u);
+  const f = facing || 1;
+  const rear = opts.rear ? Math.sin(Math.min(1, opts.rear) * Math.PI) : 0;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = hurt > 0 ? '#a85a42' : '#4a3626'; ctx.lineWidth = Math.max(2, 0.85 * u);
+  for (const [lx, ph] of [[-1.7, 0], [-1.0, Math.PI], [1.5, Math.PI], [2.1, 0]]) {
+    ctx.beginPath(); ctx.moveTo(x + lx * f * u, y - 2.4 * u);
+    ctx.lineTo(x + lx * f * u + Math.sin(phase + ph) * 0.7 * u, y); ctx.stroke();
+  }
+  const lift = rear * 2.6 * u;
+  ctx.fillStyle = hurt > 0 ? '#c47a58' : '#5d4430';
+  ctx.beginPath(); ctx.ellipse(x, y - 3.6 * u - lift * 0.5, 3.1 * u, 1.9 * u, -rear * 0.35 * f, 0, 7); ctx.fill();
+  ctx.fillStyle = hurt > 0 ? '#d89a78' : '#75573c';
+  ctx.beginPath(); ctx.ellipse(x + 1.9 * f * u, y - 4.1 * u - lift, 1.5 * u, 1.6 * u, 0, 0, 7); ctx.fill();
+  // Shoulder hump and scar.
+  ctx.fillStyle = '#4a3626';
+  ctx.beginPath(); ctx.ellipse(x + 1.2 * f * u, y - 5.4 * u - lift, 1.5 * u, 0.9 * u, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(240,220,200,0.75)'; ctx.lineWidth = Math.max(1, 0.22 * u);
+  ctx.beginPath(); ctx.moveTo(x + 0.4 * f * u, y - 4.9 * u - lift);
+  ctx.lineTo(x + 1.3 * f * u, y - 3.9 * u - lift); ctx.stroke();
+  // Head with ears, muzzle, teeth.
+  const hx = x + 3.4 * f * u, hy = y - 4.9 * u - lift * 1.25;
+  ctx.fillStyle = hurt > 0 ? '#c47a58' : '#5d4430';
+  ctx.beginPath(); ctx.arc(hx, hy, 1.25 * u, 0, 7); ctx.fill();
+  for (const ex of [-0.75, 0.55]) {
+    ctx.beginPath(); ctx.arc(hx + ex * u, hy - 1.15 * u, 0.42 * u, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8a6a4a';
+    ctx.beginPath(); ctx.arc(hx + ex * u, hy - 1.15 * u, 0.2 * u, 0, 7); ctx.fill();
+    ctx.fillStyle = hurt > 0 ? '#c47a58' : '#5d4430';
+  }
+  ctx.fillStyle = '#c9a878';
+  ctx.beginPath(); ctx.ellipse(hx + 0.95 * f * u, hy + 0.45 * u, 0.85 * u, 0.6 * u, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#241f22';
+  ctx.beginPath(); ctx.arc(hx + 1.6 * f * u, hy + 0.25 * u, 0.3 * u, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffb03a';
+  ctx.beginPath(); ctx.arc(hx + 0.45 * f * u, hy - 0.4 * u, 0.2 * u, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 3; i++) poly(ctx, [[hx + (0.75 + i * 0.4) * f * u, hy + 0.85 * u],
+    [hx + (0.92 + i * 0.4) * f * u, hy + 0.85 * u], [hx + (0.83 + i * 0.4) * f * u, hy + 1.35 * u]], '#fff');
+  // Raised claws when rearing.
+  if (rear > 0.15) {
+    ctx.strokeStyle = '#4a3626'; ctx.lineWidth = Math.max(2, 0.95 * u);
+    ctx.beginPath(); ctx.moveTo(x + 2.3 * f * u, y - 4.4 * u - lift);
+    ctx.quadraticCurveTo(x + 4.4 * f * u, y - 6.4 * u - lift, x + 4.9 * f * u, y - 4.6 * u - lift); ctx.stroke();
+    ctx.strokeStyle = '#e9e2d0'; ctx.lineWidth = Math.max(1.2, 0.3 * u);
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(x + (4.9 + i * 0.28) * f * u, y - (4.6 - i * 0.3) * u - lift);
+      ctx.lineTo(x + (5.6 + i * 0.28) * f * u, y - (4.1 - i * 0.3) * u - lift); ctx.stroke();
+    }
+  }
+}
+
 // The summit guardian: a stone sentinel with the god's eye for a heart.
 export function drawGuardian(ctx, x, y, u, opts = {}) {
   const { phase = 0, hurt = 0, time = 0 } = opts;

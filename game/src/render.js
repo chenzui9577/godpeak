@@ -76,6 +76,53 @@ export function drawSky(ctx, w, h, cam, sky, time, dayT) {
       ctx.fillRect(sx, sy2, i % 7 === 0 ? 2.2 : 1.3, i % 7 === 0 ? 2.2 : 1.3);
     }
   }
+  // God rays fanning from the sun when it is low.
+  if (sp && sunDir.y > -0.05 && sunDir.y < 0.62) {
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + time * 0.008;
+      const len = h * 1.15, spread = 0.055 + (i % 3) * 0.02;
+      const g2 = ctx.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
+      g2.addColorStop(0, css(sky.sun, 0.16)); g2.addColorStop(1, css(sky.sun, 0));
+      ctx.fillStyle = g2;
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a - spread) * len, Math.sin(a - spread) * len);
+      ctx.lineTo(Math.cos(a + spread) * len, Math.sin(a + spread) * len);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // Distant isles on the horizon, other sleeping gods.
+  ctx.fillStyle = css(mix(sky.fog, sky.top, 0.35), 0.55);
+  for (const [ix, iw, ih] of [[0.06, 0.16, 0.075], [0.82, 0.2, 0.095], [0.62, 0.1, 0.05]]) {
+    const bx = ((ix * w - cam.yaw * w * 0.24) % (w * 1.3) + w * 1.3) % (w * 1.3) - w * 0.15;
+    const by = h * 0.685;
+    ctx.beginPath();
+    ctx.moveTo(bx - iw * w / 2, by);
+    ctx.quadraticCurveTo(bx - iw * w * 0.18, by - ih * h, bx, by - ih * h);
+    ctx.quadraticCurveTo(bx + iw * w * 0.22, by - ih * h * 0.8, bx + iw * w / 2, by);
+    ctx.closePath(); ctx.fill();
+  }
+  // Bird flocks crossing the light.
+  if (sky.amb > 0.5) {
+    ctx.strokeStyle = 'rgba(30,36,48,0.75)'; ctx.lineCap = 'round';
+    for (let flock = 0; flock < 2; flock++) {
+      const fx0 = ((time * (14 + flock * 6) + flock * 620) % (w + 360)) - 180;
+      const fy0 = h * (0.16 + flock * 0.11) + Math.sin(time * 0.7 + flock * 3) * 12;
+      for (let i = 0; i < 7; i++) {
+        const bx = fx0 + (i % 4) * 26 - Math.floor(i / 4) * 14;
+        const by = fy0 + Math.abs(i - 3) * 7;
+        const flap = Math.sin(time * 9 + i * 1.7) * 4.5;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx - 8, by + flap);
+        ctx.quadraticCurveTo(bx - 2, by - 3, bx, by);
+        ctx.quadraticCurveTo(bx + 2, by - 3, bx + 8, by + flap);
+        ctx.stroke();
+      }
+    }
+  }
   // Layered cloud bands drifting with the wind.
   ctx.fillStyle = css(mix(sky.hor, [255, 255, 255], 0.35), 0.34);
   for (let i = 0; i < 9; i++) {
@@ -310,6 +357,128 @@ const PAINTERS = {
     ctx.beginPath(); ctx.arc(x, y - 12.3 * u, 1.15 * u, 0, 7); ctx.fill();
     ctx.fillStyle = '#7a2e22'; ctx.beginPath(); ctx.arc(x, y - 12.3 * u, 0.55 * u, 0, 7); ctx.fill();
   },
+  crystal(ctx, x, y, u, p, sky, time) {
+    const pulse = 0.75 + Math.sin(time * 2.2 + p.seed * 30) * 0.25;
+    const glow = ctx.createRadialGradient(x, y - 2.6 * u, 0, x, y - 2.6 * u, 4.4 * u);
+    glow.addColorStop(0, `rgba(120,220,255,${0.5 * pulse})`); glow.addColorStop(1, 'rgba(120,220,255,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y - 2.6 * u, 4.4 * u, 0, 7); ctx.fill();
+    for (const [ox, hh, ww, col] of [[-1.1, 3.6, 0.85, '#5fb8d8'], [0.15, 5.6, 1.05, '#8fe3ff'], [1.25, 2.9, 0.7, '#4a9ec4']]) {
+      poly(ctx, [[x + (ox - ww) * u, y], [x + ox * u, y - hh * u], [x + (ox + ww) * u, y]], col);
+      poly(ctx, [[x + ox * u, y - hh * u], [x + (ox + ww) * u, y], [x + (ox + ww * 0.25) * u, y]], 'rgba(255,255,255,0.45)');
+    }
+  },
+  waterfall(ctx, x, y, u, p, sky, time) {
+    poly(ctx, [[x - 6.5 * u, y + 0.4 * u], [x - 3.4 * u, y - 15 * u], [x - 1.4 * u, y - 15.8 * u], [x - 2.2 * u, y + 0.4 * u]], '#6e6258');
+    poly(ctx, [[x + 6.5 * u, y + 0.4 * u], [x + 3.4 * u, y - 15 * u], [x + 1.4 * u, y - 15.8 * u], [x + 2.2 * u, y + 0.4 * u]], '#7d7062');
+    const g = ctx.createLinearGradient(0, y - 15 * u, 0, y);
+    g.addColorStop(0, 'rgba(190,235,255,0.95)'); g.addColorStop(1, 'rgba(120,200,240,0.75)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x - 1.9 * u, y - 15.4 * u); ctx.lineTo(x + 1.9 * u, y - 15.4 * u);
+    ctx.lineTo(x + 2.6 * u, y + 0.3 * u); ctx.lineTo(x - 2.6 * u, y + 0.3 * u);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      ctx.lineWidth = Math.max(1, 0.34 * u);
+      const lx = x + (i - 2) * 1.05 * u;
+      const off = ((time * 6 + i * 2.7 + p.seed * 9) % 3);
+      ctx.beginPath(); ctx.moveTo(lx, y - (14 - off) * u); ctx.lineTo(lx, y - (11.5 - off) * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(lx, y - (8 - off) * u); ctx.lineTo(lx, y - (5.5 - off) * u); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(230,248,255,0.8)';
+    for (let i = 0; i < 6; i++) {
+      const mx = x + Math.sin(i * 2.4 + time * 1.6) * 3.4 * u;
+      ctx.beginPath(); ctx.ellipse(mx, y + 0.25 * u, (1.5 + (i % 3) * 0.5) * u, 0.55 * u, 0, 0, 7); ctx.fill();
+    }
+    // Rainbow in the spray.
+    ctx.globalAlpha = 0.4;
+    for (const [r, col] of [[7.5, '#e05545'], [6.7, '#f2a03c'], [5.9, '#ffd166'], [5.1, '#57b368'], [4.3, '#4a9ec4']]) {
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, 0.55 * u);
+      ctx.beginPath(); ctx.arc(x, y - 0.5 * u, r * u, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  },
+  pyramid(ctx, x, y, u, p) {
+    shadow(ctx, x, y, 12 * u, 0.2);
+    poly(ctx, [[x - 12 * u, y], [x, y - 13.5 * u], [x + 12 * u, y]], '#d8a860');
+    poly(ctx, [[x, y - 13.5 * u], [x + 12 * u, y], [x + 3.5 * u, y]], '#b9863f');
+    ctx.strokeStyle = 'rgba(120,84,40,0.55)'; ctx.lineWidth = Math.max(1, 0.22 * u);
+    for (let i = 1; i < 6; i++) {
+      const yy = y - i * 2.2 * u, ww = 12 * u * (1 - i * 2.2 / 13.5);
+      ctx.beginPath(); ctx.moveTo(x - ww, yy); ctx.lineTo(x + ww, yy); ctx.stroke();
+    }
+    poly(ctx, [[x - 1.7 * u, y], [x, y - 4.6 * u], [x + 1.7 * u, y]], '#3a2c1c');
+    ctx.fillStyle = '#ffd98a';
+    ctx.beginPath(); ctx.arc(x, y - 13.9 * u, 0.85 * u, 0, 7); ctx.fill();
+  },
+  bellTower(ctx, x, y, u, p, sky, time) {
+    const bob = Math.sin(time * 0.9 + p.seed * 8) * 0.18 * u;
+    y += bob;
+    poly(ctx, [[x - 3.4 * u, y + 1 * u], [x - 2.7 * u, y - 11 * u], [x + 2.7 * u, y - 11 * u], [x + 3.4 * u, y + 1 * u]], '#8d8578');
+    poly(ctx, [[x + 0.4 * u, y - 11 * u], [x + 2.7 * u, y - 11 * u], [x + 3.4 * u, y + 1 * u], [x + 0.9 * u, y + 1 * u]], '#756d60');
+    ctx.fillStyle = '#3a342c';
+    ctx.beginPath(); ctx.roundRect(x - 1.5 * u, y - 10.2 * u, 3 * u, 4.6 * u, 1.4 * u); ctx.fill();
+    ctx.fillStyle = '#c9a13c';
+    ctx.beginPath(); ctx.moveTo(x - 1.15 * u, y - 6.2 * u);
+    ctx.quadraticCurveTo(x - 1.2 * u, y - 9.6 * u, x, y - 9.8 * u);
+    ctx.quadraticCurveTo(x + 1.2 * u, y - 9.6 * u, x + 1.15 * u, y - 6.2 * u);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8a6a24'; ctx.fillRect(x - 1.35 * u, y - 6.35 * u, 2.7 * u, 0.5 * u);
+    ctx.fillStyle = 'rgba(70,130,80,0.8)';
+    for (let i = 0; i < 5; i++) { ctx.beginPath();
+      ctx.arc(x + Math.sin(p.seed * 24 + i * 2.6) * 2.4 * u, y - (1 + i * 1.8) * u, 0.8 * u, 0, 7); ctx.fill(); }
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = Math.max(1, 0.28 * u);
+    ctx.beginPath(); ctx.ellipse(x, y + 1.1 * u, (5 + Math.sin(time * 1.8) * 0.7) * u, 1 * u, 0, 0, 7); ctx.stroke();
+  },
+  toe(ctx, x, y, u, p) {
+    shadow(ctx, x, y, 3.6 * u, 0.2);
+    ctx.fillStyle = '#9a8a76';
+    ctx.beginPath(); ctx.ellipse(x, y - 2.6 * u, 3.1 * u, 2.9 * u, 0, Math.PI, 0); ctx.fill();
+    ctx.fillRect(x - 3.1 * u, y - 2.6 * u, 6.2 * u, 2.6 * u);
+    ctx.fillStyle = '#e9e2d0';
+    ctx.beginPath(); ctx.ellipse(x, y - 4.6 * u, 1.9 * u, 1.15 * u, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,76,60,0.6)'; ctx.lineWidth = Math.max(1, 0.26 * u);
+    ctx.beginPath(); ctx.moveTo(x - 2.9 * u, y - 1.7 * u);
+    ctx.quadraticCurveTo(x, y - 2.5 * u, x + 2.9 * u, y - 1.7 * u); ctx.stroke();
+  },
+  mushroom(ctx, x, y, u, p, sky, time) {
+    const pulse = 0.7 + Math.sin(time * 2.6 + p.seed * 26) * 0.3;
+    ctx.fillStyle = '#e8dcc2'; ctx.fillRect(x - 0.42 * u, y - 2.2 * u, 0.84 * u, 2.2 * u);
+    const glow = ctx.createRadialGradient(x, y - 2.6 * u, 0, x, y - 2.6 * u, 2.6 * u);
+    glow.addColorStop(0, `rgba(255,150,80,${0.55 * pulse})`); glow.addColorStop(1, 'rgba(255,150,80,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y - 2.6 * u, 2.6 * u, 0, 7); ctx.fill();
+    ctx.fillStyle = '#d8542e';
+    ctx.beginPath(); ctx.ellipse(x, y - 2.3 * u, 1.9 * u, 1.15 * u, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#ffe9b0';
+    for (const [ox, oy] of [[-0.9, -2.9], [0.2, -3.25], [1.0, -2.75]]) {
+      ctx.beginPath(); ctx.arc(x + ox * u, y + oy * u, 0.3 * u, 0, 7); ctx.fill();
+    }
+  },
+  flowers(ctx, x, y, u, p, sky, time) {
+    const cols = ['#e86a8a', '#ffd166', '#f6f0ff', '#f28a4a'];
+    ctx.strokeStyle = '#2e7d46'; ctx.lineWidth = Math.max(1, 0.16 * u); ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const ox = Math.sin(p.seed * 40 + i * 2.5) * 1.3 * u;
+      const sway = Math.sin(time * 2 + p.seed * 20 + i) * 0.22 * u;
+      ctx.beginPath(); ctx.moveTo(x + ox, y);
+      ctx.quadraticCurveTo(x + ox + sway * 0.5, y - 0.9 * u, x + ox + sway, y - 1.5 * u); ctx.stroke();
+      ctx.fillStyle = cols[(i + Math.floor(p.seed * 9)) % 4];
+      ctx.beginPath(); ctx.arc(x + ox + sway, y - 1.65 * u, 0.42 * u, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff3d0';
+      ctx.beginPath(); ctx.arc(x + ox + sway, y - 1.65 * u, 0.17 * u, 0, 7); ctx.fill();
+    }
+  },
+  grass(ctx, x, y, u, p, sky, time) {
+    ctx.strokeStyle = 'rgba(58,140,74,0.9)'; ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const ox = (i - 2.5) * 0.42 * u;
+      const sway = Math.sin(time * 2.4 + p.seed * 24 + i * 1.3) * 0.3 * u;
+      ctx.lineWidth = Math.max(1, 0.2 * u);
+      ctx.beginPath(); ctx.moveTo(x + ox, y);
+      ctx.quadraticCurveTo(x + ox + sway * 0.4, y - 1 * u, x + ox + sway + (i - 2.5) * 0.22 * u, y - (1.6 + (i % 3) * 0.35) * u);
+      ctx.stroke();
+    }
+  },
   eyeStone(ctx, x, y, u) { /* the eye itself is drawn by drawGodEye */ },
   ember(ctx, x, y, u, p, sky, time) {
     if (p.taken) return;
@@ -367,8 +536,37 @@ export function drawGodEye(ctx, w, h, cam, sky, time, open, lookX = 0, lookY = 0
   const pr = cam.project(ex, ey, ez, w, h);
   if (!pr) return null;
   const u = pr.f / pr.d;
-  const W = 62 * u, H = 34 * u;
+  const W = 82 * u, H = 44 * u;
   if (W < 6) return pr;
+  // Halo ring and a shaft of waking light behind the summit.
+  ctx.save(); ctx.translate(pr.x, pr.y - H * 0.32);
+  const halo = ctx.createRadialGradient(0, 0, W * 0.3, 0, 0, W * 0.95);
+  halo.addColorStop(0, 'rgba(255,214,130,0)');
+  halo.addColorStop(0.72, `rgba(255,214,130,${0.16 + open * 0.2})`);
+  halo.addColorStop(0.8, `rgba(255,230,170,${0.3 + open * 0.35})`);
+  halo.addColorStop(1, 'rgba(255,214,130,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(0, 0, W * 0.95, 0, 7); ctx.fill();
+  ctx.strokeStyle = `rgba(255,226,160,${0.35 + open * 0.4})`;
+  ctx.lineWidth = Math.max(1.2, H * 0.035);
+  ctx.beginPath(); ctx.arc(0, 0, W * 0.74, 0, 7); ctx.stroke();
+  ctx.restore();
+  // A shaft of waking light from the eye down the lantern route.
+  if (open > 0.35) {
+    const foot = cam.project(PEAK.x - 18, heightAt(PEAK.x - 18, PEAK.z + 86), PEAK.z + 86, w, h);
+    if (foot) {
+      const bg = ctx.createLinearGradient(pr.x, pr.y, foot.x, foot.y);
+      bg.addColorStop(0, `rgba(255,226,160,${0.34 * open})`);
+      bg.addColorStop(1, 'rgba(255,226,160,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(pr.x - W * 0.13, pr.y);
+      ctx.lineTo(pr.x + W * 0.13, pr.y);
+      ctx.lineTo(foot.x + W * 0.3, foot.y);
+      ctx.lineTo(foot.x - W * 0.3, foot.y);
+      ctx.closePath(); ctx.fill();
+    }
+  }
   const blink = Math.pow(Math.max(0, Math.sin(time * 0.45)), 24) * 0.85;
   const lid = clamp(open, 0.06, 1) * (1 - blink);
   ctx.save();

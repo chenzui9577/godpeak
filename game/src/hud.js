@@ -1,7 +1,7 @@
 // GODPEAK HUD: hairline glass panels — compass, quest card, circular minimap
 // with the lantern route, hearts and stamina — plus title, map and dialogue.
 
-import { PLACES, ROUTE, heightAt, biomeAt, BIOME_COLORS } from './world.js';
+import { PLACES, ROUTE, BRANCHES, heightAt, biomeAt, BIOME_COLORS } from './world.js';
 import { clamp } from './render.js';
 
 const SERIF = 'Georgia, "Times New Roman", serif';
@@ -67,8 +67,9 @@ export function drawHUD(ctx, w, h, s) {
   ctx.fillStyle = '#ffd166';
   ctx.beginPath(); ctx.moveTo(w / 2, 52); ctx.lineTo(w / 2 - 5, 60); ctx.lineTo(w / 2 + 5, 60); ctx.closePath(); ctx.fill();
 
-  // Quest card, top left.
-  if (s.quest) {
+  // Quest card, top left. Hidden on the cover: the poster sells the god,
+  // the other screenshots carry the systems evidence.
+  if (s.quest && !s.coverTitle) {
     const qw = 300;
     glass(ctx, 18, 18, qw, 84);
     ctx.fillStyle = '#ffd166'; ctx.fillRect(18, 18, 4, 84);
@@ -90,7 +91,7 @@ export function drawHUD(ctx, w, h, s) {
     }
   }
 
-  drawMinimap(ctx, w - 118, 106, 96, s);
+  if (!s.coverTitle) drawMinimap(ctx, w - 118, 106, 96, s);
 
   if (s.mode === 'title') { /* poster: keep quest + minimap only */ }
   else {
@@ -110,6 +111,19 @@ export function drawHUD(ctx, w, h, s) {
   ctx.fillText('WASD move · drag mouse look · Shift run · Space jump / glide', w - 20, h - 42);
   ctx.fillText('E talk · F attack · M map · P pause', w - 20, h - 22);
   ctx.textAlign = 'left';
+  }
+
+  // Combo counter while a fight is hot.
+  if (s.combo >= 2 && s.comboT > 0) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(20,16,10,0.45)';
+    ctx.font = `900 44px ${SERIF}`;
+    ctx.fillText(s.combo + ' HITS', w - 36, h * 0.34 + 3);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(s.combo + ' HITS', w - 39, h * 0.34);
+    ctx.font = `700 13px ${SANS}`; ctx.fillStyle = 'rgba(255,243,208,0.9)';
+    ctx.fillText('COMBO', w - 40, h * 0.34 + 24);
+    ctx.textAlign = 'left';
   }
 
   // Interact prompt.
@@ -218,13 +232,34 @@ export function drawMap(ctx, w, h, s) {
   ctx.beginPath();
   ROUTE.forEach(([x, z], i) => i === 0 ? ctx.moveTo(cx + x * scale, cy + z * scale) : ctx.lineTo(cx + x * scale, cy + z * scale));
   ctx.stroke(); ctx.setLineDash([]);
+  // Branch trails in a thinner hand.
+  ctx.strokeStyle = 'rgba(122,84,40,0.75)'; ctx.lineWidth = 2; ctx.setLineDash([5, 6]);
+  for (const branch of BRANCHES) {
+    ctx.beginPath();
+    branch.forEach(([x, z], i) => i === 0 ? ctx.moveTo(cx + x * scale, cy + z * scale) : ctx.lineTo(cx + x * scale, cy + z * scale));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // Compass rose.
+  {
+    const rx = mx + mw - 64, ry = my + 78;
+    ctx.strokeStyle = '#a8824e'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(rx, ry, 30, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#b03a2a';
+    ctx.beginPath(); ctx.moveTo(rx, ry - 30); ctx.lineTo(rx - 6, ry); ctx.lineTo(rx + 6, ry); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#6e5138';
+    ctx.beginPath(); ctx.moveTo(rx, ry + 30); ctx.lineTo(rx - 6, ry); ctx.lineTo(rx + 6, ry); ctx.closePath(); ctx.fill();
+    ctx.font = `900 17px ${SERIF}`; ctx.fillStyle = '#3d2c1c'; ctx.textAlign = 'center';
+    ctx.fillText('N', rx, ry - 38);
+  }
   ctx.textAlign = 'center';
   for (const p of PLACES) {
     const px = cx + p.x * scale, py = cy + p.z * scale;
     ctx.fillStyle = p.kind === 'temple' ? '#b03a2a' : '#4a3826';
     ctx.beginPath(); ctx.arc(px, py, p.kind === 'temple' ? 6 : 4, 0, 7); ctx.fill();
-    const off = { temple: [0, 30], shrine: [-52, -14], hand: [46, -16], tower: [52, 4],
-      lodge: [-16, -14], ribs: [-30, -14], desert: [8, -14], jungle: [0, -14], shore: [0, -14] }[p.id] || [0, -14];
+    const off = { temple: [-64, 26], shrine: [-52, -14], hand: [46, -16], tower: [58, -18],
+      lodge: [-44, 8], ribs: [-30, -14], desert: [8, -14], jungle: [0, -14], shore: [0, -14],
+      grotto: [-6, -14], falls: [-16, 20], pyramid: [6, 22], bell: [-8, -14], foot: [0, 20], grove: [-10, -14] }[p.id] || [0, -14];
     ctx.font = `700 ${p.kind === 'temple' ? 17 : 14}px ${SERIF}`;
     ctx.fillStyle = 'rgba(246,236,210,0.88)';
     const tw = ctx.measureText(p.name).width;
@@ -336,21 +371,21 @@ export function drawEnd(ctx, w, h, s) {
   ctx.textAlign = 'left';
 }
 
-// Compact title lockup for the gameplay cover: brand without menu theatre.
+// Compact title lockup for the gameplay cover: one huge word that survives
+// a 320px thumbnail, nothing else competing with the god.
 export function drawTitleCompact(ctx, w, h) {
-  const x = 30, y = h - 152;
+  const x = 34, y = h - 108;
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(255,209,102,0.95)';
-  ctx.font = `700 13px ${SANS}`;
-  ctx.fillText('T H E   W O R L D   I S   A   S L E E P I N G   G O D', x + 3, y - 58);
-  ctx.font = `900 64px ${SERIF}`;
-  ctx.fillStyle = 'rgba(24,16,8,0.55)';
-  ctx.fillText('GODPEAK', x + 3, y + 3);
-  const tg = ctx.createLinearGradient(0, y - 62, 0, y + 6);
+  ctx.font = `900 96px ${SERIF}`;
+  ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(18,12,6,0.72)'; ctx.lineJoin = 'round';
+  ctx.strokeText('GODPEAK', x, y);
+  const tg = ctx.createLinearGradient(0, y - 92, 0, y + 8);
   tg.addColorStop(0, '#fff6dd'); tg.addColorStop(0.55, '#f3d894'); tg.addColorStop(1, '#d8a03c');
   ctx.fillStyle = tg;
   ctx.fillText('GODPEAK', x, y);
-  ctx.font = `italic 600 24px ${SERIF}`;
+  ctx.font = `800 21px ${SANS}`;
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(18,12,6,0.65)';
+  ctx.strokeText('CLIMB THE SLEEPING GOD', x + 6, y + 38);
   ctx.fillStyle = '#fff3d0';
-  ctx.fillText('Climb the Sleeping God', x + 4, y + 34);
+  ctx.fillText('CLIMB THE SLEEPING GOD', x + 6, y + 38);
 }

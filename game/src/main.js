@@ -4,9 +4,9 @@
 // WASD move, drag mouse to look, Shift run, Space jump/glide, E talk,
 // F attack, M map. Hand-written canvas 3D, zero dependencies, no assets.
 
-import { heightAt, slopeAt, biomeAt, buildProps, PLACES, PEAK, mulberry, routePoints } from './world.js';
+import { heightAt, slopeAt, biomeAt, buildProps, PLACES, PEAK, mulberry, routePoints, BRANCHES } from './world.js';
 import { Camera, drawSky, drawTerrain, drawProps, drawGodEye, drawRoute, skyAt, clamp, lerp } from './render.js';
-import { drawClimber, drawVillager, drawWolf, drawGuardian } from './actors.js';
+import { drawClimber, drawVillager, drawWolf, drawGuardian, drawDog, drawBear } from './actors.js';
 import { drawHUD, drawMap, drawDialogue, drawTitle, drawTitleCompact, drawEnd } from './hud.js';
 import { initAudio, toggleMute, sfx } from './audio.js';
 
@@ -45,6 +45,12 @@ const NPC_DEFS = [
   { name: 'The Shrine Keeper', place: 'shrine', color: '#7a8a9a', dx: 4, dz: 2,
     lines: ['You lit the brazier. Good. Above here the god dreams louder.',
       'The temple guardian is stone that remembers being a hand. Strike its eye-heart, then step back.'] },
+  { name: 'Nix of the Grotto', place: 'grotto', color: '#4a8ab0', dx: 3, dz: 3,
+    lines: ['Careful — the crystals sing when the eye blinks. You can hear the whole mountain think.',
+      'Take a shard-light with you. The pine dark is darker than it looks from here.'] },
+  { name: 'Old Tam, Bell Warden', place: 'bell', color: '#6a7a8a', dx: -4, dz: 2,
+    lines: ['Sixty years I have kept this bell above the tide. It rings itself when the god stirs.',
+      'It rang last night, climber. Whatever you are doing up there — keep doing it.'] },
 ];
 
 // The quest chain walks the whole island, shore to summit.
@@ -55,9 +61,12 @@ const QUESTS = [
   { chapter: 'Chapter III · The Desert', title: 'The God\'s Tear', objective: 'Cross the ochre desert to the oasis', target: 'desert', reach: 26 },
   { chapter: 'Chapter III · The Desert', title: 'Wolves at the Water', objective: 'Drive off the wolves at the oasis', target: 'desert', wolves: 3 },
   { chapter: 'Chapter IV · The Pine Dark', title: 'Last Warm Roof', objective: 'Climb to Pinewatch Lodge', target: 'lodge', reach: 26 },
-  { chapter: 'Chapter V · The Snowline', title: 'Announce Yourself', objective: 'Light the shrine brazier (E)', target: 'shrine', shrine: true },
-  { chapter: 'Chapter VI · The Summit', title: 'Temple of the Eye', objective: 'Face the guardian at the summit', target: 'temple', guardian: true },
-  { chapter: 'Chapter VI · The Summit', title: 'The God Wakes', objective: 'Stand before the open eye', target: 'temple', wake: true },
+  { chapter: 'Chapter IV · The Pine Dark', title: 'The Bear of Pinewatch', objective: 'Drive off the great bear (F to strike)', target: 'lodge', bear: true },
+  { chapter: 'Chapter V · The Wide Island', title: 'Where Crystals Sing', objective: 'Follow the west branch to the Crystal Grotto', target: 'grotto', reach: 30 },
+  { chapter: 'Chapter V · The Wide Island', title: 'The Drowned Bell', objective: 'Cross the shore to the bell in the sea', target: 'bell', reach: 30 },
+  { chapter: 'Chapter VI · The Snowline', title: 'Announce Yourself', objective: 'Light the shrine brazier (E)', target: 'shrine', shrine: true },
+  { chapter: 'Chapter VII · The Summit', title: 'Temple of the Eye', objective: 'Face the guardian at the summit', target: 'temple', guardian: true },
+  { chapter: 'Chapter VII · The Summit', title: 'The God Wakes', objective: 'Stand before the open eye', target: 'temple', wake: true },
 ];
 
 const S = {
@@ -69,6 +78,7 @@ const S = {
   discovered: new Set(['shore']), toast: '', toastSub: '', toastT: 0,
   prompt: '', dialogue: null, paused: false, shrineLit: false,
   endStats: null, shake: 0, swingT: 0, eyeOpen: 0.14,
+  combo: 0, comboT: 0, bestCombo: 0, bearsDown: 0,
 };
 S.player.y = heightAt(S.player.x, S.player.z);
 S.quest = QUESTS[0];
@@ -88,7 +98,12 @@ for (const [cx, cz, n] of [[104, 8, 3], [-70, -20, 3], [30, -88, 2], [128, 66, 2
       state: 'roam', tx: x, tz: z, wanderT: rnd() * 3, biteT: 0, dead: false, respawnT: 0 });
   }
 }
-const guardian = { x: 0, z: -70, hp: 12, maxHp: 12, phase: 0, hurt: 0, slamT: 0, slamCd: 3, dead: false, active: false };
+const guardian = { x: 0, z: -70, hp: 16, maxHp: 16, phase: 0, hurt: 0, slamT: 0, slamCd: 3, dead: false, active: false };
+// Miso the shore dog adopts you at Lantern Shore and climbs the whole route.
+const dog = { x: 10, z: 188, phase: 0, facing: 1 };
+// The great bear of the pine dark, miniboss of Chapter IV.
+const bear = { x: -58, z: -48, homeX: -58, homeZ: -48, hp: 9, maxHp: 9, phase: 0, facing: 1,
+  hurt: 0, state: 'roam', tx: -58, tz: -48, wanderT: 0, biteT: 0, rearT: 0, dead: false, respawnT: 0 };
 
 // ---- Input ----------------------------------------------------------------
 const keys = {};
@@ -214,6 +229,19 @@ function attack() {
       }
     }
   }
+  if (!bear.dead) {
+    const dx = bear.x - S.player.x, dz = bear.z - S.player.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 11 && (dx * fx + dz * fz) / (d || 1) > 0.15) {
+      bear.hp--; bear.hurt = 0.4; bear.state = 'chase'; hitAny = true;
+      bear.x += dx / (d || 1) * 1.6; bear.z += dz / (d || 1) * 1.6;
+      if (bear.hp <= 0) {
+        bear.dead = true; bear.respawnT = 90; S.bearsDown++;
+        toast('The great bear yields', 'Pinewatch sleeps warm tonight');
+        if (S.quest && S.quest.bear) completeQuest();
+      }
+    }
+  }
   if (guardian.active && !guardian.dead) {
     const dx = guardian.x - S.player.x, dz = guardian.z - S.player.z;
     const d = Math.hypot(dx, dz);
@@ -227,7 +255,11 @@ function attack() {
       }
     }
   }
-  if (hitAny) sfx.hit();
+  if (hitAny) {
+    sfx.hit();
+    S.combo++; S.comboT = 2.6;
+    S.bestCombo = Math.max(S.bestCombo, S.combo);
+  }
 }
 function hurtPlayer(dmg) {
   if (S.player.hurt > 0 || S.mode !== 'play') return;
@@ -338,6 +370,19 @@ function update(dt) {
     updateNpcs(dt);
     updateWolves(dt);
     updateGuardian(dt);
+    updateBear(dt);
+    // Miso trots at your heel, teleporting only if truly left behind.
+    {
+      const dx = p.x - dog.x, dz = p.z - dog.z, d = Math.hypot(dx, dz);
+      if (d > 90) { dog.x = p.x + 4; dog.z = p.z + 4; }
+      else if (d > 6.5) {
+        const sp = d > 22 ? 24 : 13;
+        dog.x += dx / d * sp * dt; dog.z += dz / d * sp * dt;
+        dog.phase += dt * (d > 22 ? 15 : 10);
+        dog.facing = dx >= 0 ? 1 : -1;
+      }
+    }
+    if (S.comboT > 0) { S.comboT -= dt; if (S.comboT <= 0) S.combo = 0; }
     // Prompt line.
     S.prompt = '';
     if (!S.dialogue) {
@@ -422,6 +467,44 @@ function updateWolves(dt) {
     }
   }
 }
+function updateBear(dt) {
+  const p = S.player;
+  if (bear.hurt > 0) bear.hurt -= dt;
+  if (bear.rearT > 0) bear.rearT -= dt;
+  if (bear.dead) {
+    bear.respawnT -= dt;
+    if (bear.respawnT <= 0) { bear.dead = false; bear.hp = bear.maxHp; bear.x = bear.homeX; bear.z = bear.homeZ; }
+    return;
+  }
+  const dx = p.x - bear.x, dz = p.z - bear.z, d = Math.hypot(dx, dz);
+  if (d < 38) bear.state = 'chase';
+  else if (d > 62) bear.state = 'roam';
+  if (bear.state === 'chase') {
+    bear.facing = dx >= 0 ? 1 : -1;
+    if (d > 6.5) {
+      bear.x += dx / d * 11.5 * dt; bear.z += dz / d * 11.5 * dt;
+      bear.phase += dt * 10;
+    } else {
+      bear.biteT -= dt;
+      if (bear.biteT <= 0) {
+        bear.biteT = 1.5; bear.rearT = 0.7; sfx.wolf();
+        if (Math.hypot(p.x - bear.x, p.z - bear.z) < 8.5) hurtPlayer(1);
+      }
+    }
+  } else {
+    bear.wanderT -= dt;
+    if (bear.wanderT <= 0) {
+      bear.wanderT = 3.5 + rnd() * 4;
+      bear.tx = bear.homeX + (rnd() - 0.5) * 40;
+      bear.tz = bear.homeZ + (rnd() - 0.5) * 40;
+    }
+    const tx = bear.tx - bear.x, tz = bear.tz - bear.z, td = Math.hypot(tx, tz);
+    if (td > 1) {
+      bear.x += tx / td * 3.6 * dt; bear.z += tz / td * 3.6 * dt;
+      bear.phase += dt * 6; bear.facing = tx >= 0 ? 1 : -1;
+    }
+  }
+}
 function updateGuardian(dt) {
   if (!guardian.active || guardian.dead) return;
   if (guardian.hurt > 0) guardian.hurt -= dt;
@@ -445,7 +528,7 @@ function finishGame() {
   const score = S.embers * 2 + S.discovered.size * 3 + S.wolvesDown;
   S.endStats = {
     time: mins + ':' + String(secs).padStart(2, '0'),
-    embers: S.embers + ' / 60',
+    embers: S.embers + ' / 90',
     wolves: S.wolvesDown,
     places: S.discovered.size + ' / ' + PLACES.length,
     rank: score >= 55 ? 'S — Voice of the God' : score >= 38 ? 'A — Summit Walker'
@@ -461,6 +544,16 @@ function draw() {
   drawSky(ctx, W, H, S.cam, sky, S.time, S.dayT);
   drawTerrain(ctx, W, H, S.cam, sky, S.time);
   drawRoute(ctx, W, H, S.cam, sky, S.time, ROUTE_PTS);
+  for (const branch of BRANCHES) {
+    const pts = [];
+    for (let i = 0; i < branch.length - 1; i++) {
+      const [ax, az] = branch[i], [bx, bz] = branch[i + 1];
+      const n = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 8));
+      for (let j = 0; j < n; j++) pts.push([ax + (bx - ax) * j / n, az + (bz - az) * j / n]);
+    }
+    pts.push(branch[branch.length - 1]);
+    drawRoute(ctx, W, H, S.cam, sky, S.time, pts);
+  }
   // The eye before props so temple columns can overlap its lower edge.
   const lookX = clamp((S.player.x - PEAK.x) / 160, -1, 1);
   const lookY = clamp((heightAt(S.player.x, S.player.z) - 90) / 120, -1, 1);
@@ -488,10 +581,17 @@ function draw() {
       drawGuardian(ctx, pr.x, pr.y, pr.f / pr.d,
         { phase: guardian.phase, hurt: guardian.hurt, time: S.time, slam: guardian.slamT > 0 }));
   }
+  if (!bear.dead) {
+    addActor(bear.x, heightAt(bear.x, bear.z), bear.z, pr =>
+      drawBear(ctx, pr.x, pr.y, pr.f / pr.d,
+        { phase: bear.phase, facing: bear.facing, hurt: bear.hurt, time: S.time, rear: bear.rearT > 0 ? 1 - bear.rearT / 0.7 : 0 }));
+  }
+  addActor(dog.x, heightAt(dog.x, dog.z), dog.z, pr =>
+    drawDog(ctx, pr.x, pr.y, pr.f / pr.d, { phase: dog.phase, facing: dog.facing, time: S.time }));
   const p = S.player;
   addActor(p.x, p.y, p.z, pr => {
     const u = pr.f / pr.d;
-    drawClimber(ctx, pr.x, pr.y, u, { phase: p.phase, facing: p.facing, time: S.time, glide: p.glide, hurt: p.hurt });
+    drawClimber(ctx, pr.x, pr.y, u, { phase: p.phase, facing: p.facing, time: S.time, glide: p.glide || S.forceGlide, hurt: p.hurt });
     if (S.swingT > 0) {
       const k = 1 - S.swingT / 0.38;
       ctx.strokeStyle = `rgba(255,240,200,${0.85 * (1 - k)})`;
@@ -525,6 +625,35 @@ function draw() {
     ctx.textAlign = 'left';
   }
 
+  // Weather by altitude: fireflies low, drifting snow high, embers at dusk.
+  {
+    const alt = heightAt(p.x, p.z);
+    const snow = alt > 72, dusk = S.dayT > 0.6 && S.dayT < 0.9;
+    for (let i = 0; i < 90; i++) {
+      const seed = i * 137.5;
+      const px = ((seed * 7 + S.time * (snow ? 26 : 9) * (1 + (i % 5) * 0.24)) % (W + 60)) - 30;
+      const py = ((seed * 13 + S.time * (snow ? 42 : 14) * (1 + (i % 4) * 0.3)) % (H + 40)) - 20
+        + Math.sin(S.time * 1.8 + i) * 9;
+      if (snow) {
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath(); ctx.arc(px, py, 1.4 + (i % 3), 0, 7); ctx.fill();
+      } else if (dusk || sky.amb < 0.62) {
+        const tw = 0.35 + Math.abs(Math.sin(S.time * 2.4 + i * 1.9)) * 0.65;
+        ctx.fillStyle = `rgba(255,214,120,${0.75 * tw})`;
+        ctx.beginPath(); ctx.arc(px, H - py * 0.72, 1.8, 0, 7); ctx.fill();
+      } else if (i % 3 === 0) {
+        ctx.fillStyle = 'rgba(255,246,220,0.4)';
+        ctx.beginPath(); ctx.arc(px, py, 1.3, 0, 7); ctx.fill();
+      }
+    }
+  }
+  // Cinematic vignette.
+  {
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(6,10,18,0)'); vg.addColorStop(1, 'rgba(6,10,18,0.34)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  }
+
   drawHUD(ctx, W, H, S);
   if (S.dialogue) drawDialogue(ctx, W, H, S.dialogue);
   if (S.mode === 'title') drawTitle(ctx, W, H, S);
@@ -545,11 +674,12 @@ function draw() {
 function stage(shot) {
   const p = S.player;
   if (shot === 'cover') {
-    S.mode = 'play'; S.coverTitle = true; S.dayT = 0.27; S.eyeOpen = 0.68;
-    p.x = -10; p.z = 152; p.y = heightAt(p.x, p.z); p.facing = 0; p.phase = 0.6;
-    S.cam.yaw = 0.08; S.cam.pitch = 0.12; S.cam.dist = 30; S.cam.fov = 1.12;
+    S.mode = 'play'; S.coverTitle = true; S.dayT = 0.70; S.eyeOpen = 0.72;
+    p.x = -14; p.z = 116; p.y = heightAt(p.x, p.z); p.facing = 0; p.phase = 0.6;
+    S.cam.yaw = 0.10; S.cam.pitch = 0.30; S.cam.dist = 36; S.cam.fov = 1.12;
     S.quest = QUESTS[1]; S.questTarget = place('jungle');
     S.embers = 3; S.time = 4.2;
+    dog.x = p.x + 5.5; dog.z = p.z + 2; dog.facing = -1; dog.phase = 1.2;
   } else if (shot === 'village') {
     S.mode = 'play'; S.dayT = 0.38; S.eyeOpen = 0.3;
     const v = place('jungle');
@@ -565,7 +695,8 @@ function stage(shot) {
     p.x = v.x - 16; p.z = v.z + 24; p.y = heightAt(p.x, p.z); p.facing = 1;
     S.cam.yaw = 0.42; S.cam.pitch = -0.02; S.cam.dist = 30;
     S.quest = QUESTS[4]; S.questTarget = place('desert'); S.embers = 11; S.time = 8;
-    S.swingT = 0.2;
+    S.swingT = 0.2; S.combo = 5; S.comboT = 2.4;
+    dog.x = p.x - 6; dog.z = p.z + 3; dog.facing = 1; dog.phase = 2.4;
     wolves.slice(0, 3).forEach((wolf, i) => {
       wolf.dead = false; wolf.state = 'chase';
       wolf.x = p.x + 7 + i * 6; wolf.z = p.z - 7 - i * 5; wolf.facing = -1; wolf.phase = i * 2.1;
@@ -575,10 +706,21 @@ function stage(shot) {
     S.mode = 'play'; S.dayT = 0.74; S.eyeOpen = 0.92;
     p.x = 10; p.z = -36; p.y = heightAt(p.x, p.z); p.facing = 0;
     S.cam.yaw = 0.05; S.cam.pitch = 0.05; S.cam.dist = 40;
-    S.quest = QUESTS[7]; S.questTarget = place('temple'); S.embers = 27; S.time = 10;
-    guardian.active = true; guardian.hp = 8; guardian.x = -2; guardian.z = -60;
-    S.swingT = 0.18;
+    S.quest = QUESTS[10]; S.questTarget = place('temple'); S.embers = 41; S.time = 10;
+    guardian.active = true; guardian.hp = 9; guardian.x = -2; guardian.z = -60;
+    S.swingT = 0.18; S.combo = 7; S.comboT = 2.4;
+    dog.x = p.x - 7; dog.z = p.z + 4; dog.facing = 1; dog.phase = 0.8;
     toast('Temple of the Eye', 'The guardian wakes');
+  } else if (shot === 'glide') {
+    // High glide off the summit shoulder: whole island, five biomes, the
+    // lantern route and the eye in one frame — traversal proof.
+    S.mode = 'play'; S.dayT = 0.40; S.eyeOpen = 0.8;
+    p.x = -92; p.z = 26; p.y = heightAt(p.x, p.z) + 58; p.facing = 0; p.phase = 0.4;
+    p.glide = true; p.grounded = false;
+    S.cam.yaw = -2.56; S.cam.pitch = -0.36; S.cam.dist = 34; S.cam.fov = 1.18;
+    S.quest = QUESTS[8]; S.questTarget = place('bell'); S.embers = 33; S.time = 9;
+    dog.x = p.x + 30; dog.z = p.z + 60; dog.facing = 1;
+    toast('The Wide Island', 'Five biomes under one wing');
   } else if (shot === 'map') {
     stage('village'); S.mode = 'map'; S.dialogue = null; S.toastT = 0;
     return;
@@ -591,6 +733,10 @@ function stage(shot) {
   S.cam.y = Math.max(p.y + 7 + Math.sin(S.cam.pitch) * dist * 0.72,
     heightAt(S.cam.x, S.cam.z) + 4.5);
   if (shot === 'cover') { S.cam.x += 9; S.cam.y += 3; }
+  if (shot === 'glide') {
+    S.forceGlide = true;
+    S.cam.x = p.x - 26; S.cam.z = p.z - 40; S.cam.y = p.y + 14;
+  }
 }
 
 const shot = new URLSearchParams(location.search).get('shot');

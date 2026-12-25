@@ -95,6 +95,21 @@ export const PLACES = [
   { id: 'hand',    name: 'The Stone Hand',  x: 38,   z: -104, kind: 'landmark' },
   { id: 'shrine',  name: 'Snowline Shrine', x: -22,  z: -96,  kind: 'shrine' },
   { id: 'temple',  name: 'Temple of the Eye',x: 0,   z: -78,  kind: 'temple' },
+  { id: 'grotto',  name: 'Crystal Grotto',  x: -152, z: -16,  kind: 'landmark' },
+  { id: 'falls',   name: 'The God\'s Tears Falls', x: -98, z: 52, kind: 'landmark' },
+  { id: 'pyramid', name: 'Sunken Pyramid',  x: 158,  z: -34,  kind: 'landmark' },
+  { id: 'bell',    name: 'The Drowned Bell',x: 178,  z: 128,  kind: 'landmark' },
+  { id: 'foot',    name: 'Toes of the God', x: -168, z: 118,  kind: 'landmark' },
+  { id: 'grove',   name: 'Embercap Grove',  x: -118, z: -72,  kind: 'landmark' },
+];
+
+// Branch trails off the lantern route: the world is wider than one road.
+export const BRANCHES = [
+  [[-52, 96], [-98, 52], [-152, -16]],
+  [[104, 22], [140, -8], [158, -34]],
+  [[6, 168], [92, 156], [178, 128]],
+  [[-44, -34], [-88, -58], [-118, -72]],
+  [[-18, 138], [-96, 130], [-168, 118]],
 ];
 
 // The lantern route: switchbacks up the south face. This line of warm lights
@@ -178,8 +193,42 @@ export function buildProps() {
   add('temple', 0, -92, 1.7);
   add('eyeStone', 0, -66, 1);
   for (const p of PLACES) if (p.kind !== 'village') add('banner', p.x + 5, p.z + 4, 1);
+  // New landmarks of the wide island: crystal grotto, falls, pyramid,
+  // drowned bell, the god's toes in the surf, glowing embercap grove.
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * Math.PI * 2, r = rnd() * 30;
+    add('crystal', -152 + Math.cos(a) * r, -16 + Math.sin(a) * r * 0.8, 0.8 + rnd() * 1.7);
+  }
+  for (let i = 0; i < 9; i++) add('crystal', -118 + (rnd() - 0.5) * 36, -72 + (rnd() - 0.5) * 30, 0.5 + rnd());
+  add('waterfall', -98, 52, 1.6);
+  add('waterfall', -108, 44, 1.05);
+  add('pyramid', 158, -34, 2.1);
+  add('bellTower', 178, 128, 1.5);
+  for (let i = 0; i < 5; i++) add('toe', -168 + (i - 2) * 13, 118 + Math.abs(i - 2) * 5, 1.5 - Math.abs(i - 2) * 0.22);
+  for (let i = 0; i < 34; i++) {
+    const a = rnd() * Math.PI * 2, r = rnd() * 34;
+    add('mushroom', -118 + Math.cos(a) * r, -72 + Math.sin(a) * r * 0.8, 0.7 + rnd() * 1.1);
+  }
+  // Flower meadows and grass tufts: the lowlands bloom.
+  for (let i = 0; i < 700; i++) {
+    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 250;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.96 + 4;
+    const h = heightAt(x, z), b = biomeAt(x, z, h);
+    if (h < 4.5 || slopeAt(x, z) > 0.9 || nearRoute(x, z, 5)) continue;
+    if (b === 'jungle') add(rnd() < 0.45 ? 'flowers' : 'grass', x, z, 0.8 + rnd() * 0.7);
+    else if (b === 'pine' && rnd() < 0.4) add('grass', x, z, 0.8 + rnd() * 0.6);
+    else if (b === 'desert' && rnd() < 0.25) add('grass', x, z, 0.7 + rnd() * 0.5);
+  }
+  // Branch-trail lanterns, sparser than the main route.
+  for (const branch of BRANCHES) {
+    for (let i = 0; i < branch.length - 1; i++) {
+      const [ax, az] = branch[i], [bx, bz] = branch[i + 1];
+      const n = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 22));
+      for (let j = 1; j < n; j++) add('lantern', ax + (bx - ax) * j / n, az + (bz - az) * j / n, 0.9);
+    }
+  }
   // God-embers: the collectible that pulls you off the route.
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 90; i++) {
     const a = rnd() * Math.PI * 2, r = 30 + Math.sqrt(rnd()) * 215;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const h = heightAt(x, z);
