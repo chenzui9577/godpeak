@@ -612,16 +612,74 @@ function draw() {
 
   // Guardian health bar.
   if (guardian.active && !guardian.dead && S.mode === 'play') {
-    const bw = Math.min(560, W * 0.6), bx = W / 2 - bw / 2;
-    ctx.fillStyle = 'rgba(12,22,30,0.55)';
-    ctx.beginPath(); ctx.roundRect(bx, H - 118, bw, 34, 10); ctx.fill();
-    ctx.fillStyle = '#ffd166'; ctx.font = '700 13px "Avenir Next", system-ui, sans-serif';
+    const bw = Math.min(620, W * 0.62), bx = W / 2 - bw / 2;
+    ctx.fillStyle = 'rgba(4,10,18,0.45)';
+    ctx.beginPath(); ctx.roundRect(bx + 2, H - 124, bw, 52, 12); ctx.fill();
+    const bg2 = ctx.createLinearGradient(0, H - 128, 0, H - 76);
+    bg2.addColorStop(0, 'rgba(22,16,28,0.9)'); bg2.addColorStop(1, 'rgba(10,8,18,0.9)');
+    ctx.fillStyle = bg2;
+    ctx.beginPath(); ctx.roundRect(bx, H - 128, bw, 52, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(216,178,106,0.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(bx + 0.5, H - 127.5, bw - 1, 51, 12); ctx.stroke();
+    ctx.fillStyle = '#ffd166'; ctx.font = '800 14px "Avenir Next", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('GUARDIAN OF THE EYE', W / 2, H - 104);
-    ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.beginPath(); ctx.roundRect(bx + 14, H - 98, bw - 28, 8, 4); ctx.fill();
-    ctx.fillStyle = '#e07f24';
-    ctx.beginPath(); ctx.roundRect(bx + 14, H - 98, (bw - 28) * guardian.hp / guardian.maxHp, 8, 4); ctx.fill();
+    ctx.fillText('◆  GUARDIAN OF THE EYE  ◆', W / 2, H - 106);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.roundRect(bx + 16, H - 98, bw - 32, 10, 5); ctx.fill();
+    const hg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+    hg.addColorStop(0, '#e05545'); hg.addColorStop(1, '#f2a03c');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.roundRect(bx + 16, H - 98, (bw - 32) * guardian.hp / guardian.maxHp, 10, 5); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    for (let i = 1; i < guardian.maxHp; i++) {
+      const sx = bx + 16 + (bw - 32) * i / guardian.maxHp;
+      ctx.beginPath(); ctx.moveTo(sx, H - 98); ctx.lineTo(sx, H - 88); ctx.stroke();
+    }
+    ctx.textAlign = 'left';
+  }
+
+  // World-space markers: objective diamond with distance, and floating
+  // place labels — the navigation language shipped open worlds speak.
+  if (S.mode === 'play') {
+    ctx.textAlign = 'center';
+    for (const pl of PLACES) {
+      const d = Math.hypot(pl.x - p.x, pl.z - p.z);
+      if (d > 190 || d < 14) continue;
+      const pr = S.cam.project(pl.x, heightAt(pl.x, pl.z) + 17, pl.z, W, H);
+      if (!pr || pr.x < 60 || pr.x > W - 60 || pr.y < 70 || pr.y > H - 90) continue;
+      const a = clamp(1.15 - d / 190, 0.25, 0.92);
+      ctx.font = '700 12.5px "Avenir Next", system-ui, sans-serif';
+      const tw = ctx.measureText(pl.name).width + 22;
+      ctx.fillStyle = `rgba(8,16,28,${0.62 * a})`;
+      ctx.beginPath(); ctx.roundRect(pr.x - tw / 2, pr.y - 13, tw, 21, 10); ctx.fill();
+      ctx.strokeStyle = `rgba(216,178,106,${0.55 * a})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(pr.x - tw / 2, pr.y - 13, tw, 21, 10); ctx.stroke();
+      ctx.fillStyle = `rgba(255,246,230,${a})`;
+      ctx.fillText(pl.name, pr.x, pr.y + 2);
+    }
+    if (S.questTarget) {
+      const t = S.questTarget;
+      const d = Math.round(Math.hypot(t.x - p.x, t.z - p.z));
+      const bob = Math.sin(S.time * 3) * 4;
+      const pr = S.cam.project(t.x, heightAt(t.x, t.z) + 24, t.z, W, H);
+      if (pr && pr.x > 40 && pr.x < W - 40 && pr.y > 60 && pr.y < H - 80) {
+        ctx.fillStyle = '#ffd166';
+        ctx.save(); ctx.translate(pr.x, pr.y + bob); ctx.rotate(Math.PI / 4);
+        ctx.fillRect(-7, -7, 14, 14); ctx.restore();
+        ctx.strokeStyle = 'rgba(20,16,8,0.7)'; ctx.lineWidth = 1.6;
+        ctx.save(); ctx.translate(pr.x, pr.y + bob); ctx.rotate(Math.PI / 4);
+        ctx.strokeRect(-7, -7, 14, 14); ctx.restore();
+        ctx.font = '800 13px "Avenir Next", system-ui, sans-serif';
+        const label = t.name + '  ' + d + ' m';
+        const tw = ctx.measureText(label).width + 24;
+        ctx.fillStyle = 'rgba(8,16,28,0.78)';
+        ctx.beginPath(); ctx.roundRect(pr.x - tw / 2, pr.y + bob + 14, tw, 24, 12); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,209,102,0.8)';
+        ctx.beginPath(); ctx.roundRect(pr.x - tw / 2, pr.y + bob + 14, tw, 24, 12); ctx.stroke();
+        ctx.fillStyle = '#fff6e6';
+        ctx.fillText(label, pr.x, pr.y + bob + 30);
+      }
+    }
     ctx.textAlign = 'left';
   }
 
@@ -652,6 +710,13 @@ function draw() {
     const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.78);
     vg.addColorStop(0, 'rgba(6,10,18,0)'); vg.addColorStop(1, 'rgba(6,10,18,0.34)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    // Fine film grain: kills the flat-vector look.
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 260; i++) {
+      const gx = ((i * 613 + Math.floor(S.time * 24) * 97) % W);
+      const gy = ((i * 389 + Math.floor(S.time * 24) * 57) % H);
+      ctx.fillRect(gx, gy, 1.4, 1.4);
+    }
   }
 
   drawHUD(ctx, W, H, S);
@@ -677,7 +742,7 @@ function stage(shot) {
     S.mode = 'play'; S.coverTitle = true; S.dayT = 0.70; S.eyeOpen = 0.72;
     p.x = -14; p.z = 116; p.y = heightAt(p.x, p.z); p.facing = 0; p.phase = 0.6;
     S.cam.yaw = 0.10; S.cam.pitch = 0.30; S.cam.dist = 36; S.cam.fov = 1.12;
-    S.quest = QUESTS[1]; S.questTarget = place('jungle');
+    S.questIdx = 1; S.quest = QUESTS[1]; S.questTarget = place('jungle');
     S.embers = 3; S.time = 4.2;
     dog.x = p.x + 5.5; dog.z = p.z + 2; dog.facing = -1; dog.phase = 1.2;
   } else if (shot === 'village') {
@@ -706,7 +771,7 @@ function stage(shot) {
     S.mode = 'play'; S.dayT = 0.74; S.eyeOpen = 0.92;
     p.x = 10; p.z = -36; p.y = heightAt(p.x, p.z); p.facing = 0;
     S.cam.yaw = 0.05; S.cam.pitch = 0.05; S.cam.dist = 40;
-    S.quest = QUESTS[10]; S.questTarget = place('temple'); S.embers = 41; S.time = 10;
+    S.questIdx = 10; S.quest = QUESTS[10]; S.questTarget = place('temple'); S.embers = 41; S.time = 10;
     guardian.active = true; guardian.hp = 9; guardian.x = -2; guardian.z = -60;
     S.swingT = 0.18; S.combo = 7; S.comboT = 2.4;
     dog.x = p.x - 7; dog.z = p.z + 4; dog.facing = 1; dog.phase = 0.8;
@@ -718,7 +783,7 @@ function stage(shot) {
     p.x = -92; p.z = 26; p.y = heightAt(p.x, p.z) + 58; p.facing = 0; p.phase = 0.4;
     p.glide = true; p.grounded = false;
     S.cam.yaw = -2.56; S.cam.pitch = -0.36; S.cam.dist = 34; S.cam.fov = 1.18;
-    S.quest = QUESTS[8]; S.questTarget = place('bell'); S.embers = 33; S.time = 9;
+    S.questIdx = 8; S.quest = QUESTS[8]; S.questTarget = place('bell'); S.embers = 33; S.time = 9;
     dog.x = p.x + 30; dog.z = p.z + 60; dog.facing = 1;
     toast('The Wide Island', 'Five biomes under one wing');
   } else if (shot === 'map') {

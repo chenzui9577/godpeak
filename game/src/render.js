@@ -165,16 +165,47 @@ export function drawTerrain(ctx, w, h, cam, sky, time) {
     const steep = Math.max(...q.hs) - Math.min(...q.hs);
     if (steep > 7.5 && q.hc > 18 && b !== 'snow') col = mix(col, BIOME_COLORS.rock, clamp((steep - 7.5) / 9, 0, 0.8));
     // Patchwork variation so fields of colour do not read flat.
-    const v = 0.9 + noise2(q.cx * 0.06, q.cz * 0.06) * 0.22;
-    const shade = clamp(0.72 + (q.hs[3] - q.hs[1]) * 0.028, 0.5, 1.22) * sky.amb * v;
+    const v = 0.88 + noise2(q.cx * 0.06, q.cz * 0.06) * 0.26;
+    // Directional sun shading + valley ambient occlusion + contour bands:
+    // the ground reads sculpted, not painted flat.
+    const sunShade = clamp(0.78 + (q.hs[3] - q.hs[1]) * 0.034 + (q.hs[0] - q.hs[2]) * 0.012, 0.48, 1.28);
+    const ao = clamp(0.82 + q.hc / 220, 0.82, 1.06);
+    const contour = (Math.floor(q.hc / 7) % 2 === 0) ? 1.0 : 0.965;
+    const shade = sunShade * sky.amb * v * ao * contour;
     col = [col[0] * shade, col[1] * shade, col[2] * shade];
-    const fogK = clamp((q.d - 150) / 340, 0, 0.78);
+    // Saturation lift away from grey, shipped-game colour grade.
+    const lum = (col[0] + col[1] + col[2]) / 3;
+    col = col.map(c => clamp(lum + (c - lum) * 1.22, 0, 255));
+    const fogK = clamp((q.d - 130) / 320, 0, 0.8);
     col = mix(col, sky.fog, fogK);
-    ctx.fillStyle = css(col);
+    // Low-poly facet split: two triangles, two shades, hard edge between.
+    const facet = clamp(1 + ((q.hs[0] + q.hs[2]) - (q.hs[1] + q.hs[3])) * 0.02, 0.88, 1.12);
+    ctx.fillStyle = css(col.map(c => clamp(c * facet, 0, 255)));
     ctx.beginPath();
     ctx.moveTo(q.pts[0].x, q.pts[0].y);
-    for (let i = 1; i < 4; i++) ctx.lineTo(q.pts[i].x, q.pts[i].y);
+    ctx.lineTo(q.pts[1].x, q.pts[1].y);
+    ctx.lineTo(q.pts[2].x, q.pts[2].y);
     ctx.closePath(); ctx.fill();
+    ctx.fillStyle = css(col.map(c => clamp(c / facet, 0, 255)));
+    ctx.beginPath();
+    ctx.moveTo(q.pts[0].x, q.pts[0].y);
+    ctx.lineTo(q.pts[2].x, q.pts[2].y);
+    ctx.lineTo(q.pts[3].x, q.pts[3].y);
+    ctx.closePath(); ctx.fill();
+    // Ground texture speckle near the camera: grit, tufts, snow glints.
+    if (q.d < 190 && b !== 'sea') {
+      const n = noise2(q.cx * 1.7, q.cz * 1.7);
+      if (n > 0.42) {
+        const mx = (q.pts[0].x + q.pts[2].x) / 2 + (n - 0.5) * 14;
+        const my = (q.pts[0].y + q.pts[2].y) / 2 + (noise2(q.cz, q.cx) - 0.5) * 8;
+        const sz = clamp(90 / q.d, 0.8, 3.2);
+        ctx.fillStyle = b === 'snow' ? 'rgba(255,255,255,0.9)'
+          : b === 'desert' || b === 'beach' ? 'rgba(140,96,52,0.4)'
+          : 'rgba(18,60,30,0.42)';
+        ctx.fillRect(mx, my, sz * 2.2, sz);
+        if (n > 0.78) ctx.fillRect(mx + sz * 3, my + sz, sz * 1.6, sz * 0.8);
+      }
+    }
     // Sunlit water sparkle on the sea cells.
     if (b === 'sea' && noise2(q.cx * 0.4 + time * 0.7, q.cz * 0.4) > 0.86) {
       ctx.fillStyle = css(sky.sun, 0.35);

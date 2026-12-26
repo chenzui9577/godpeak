@@ -8,10 +8,19 @@ const SERIF = 'Georgia, "Times New Roman", serif';
 const SANS = '"Avenir Next", "Segoe UI", system-ui, sans-serif';
 
 function glass(ctx, x, y, w, h, r = 12) {
-  ctx.fillStyle = 'rgba(12,22,30,0.52)';
+  // Shipped-game panel: deep navy glass, hairline gold edge, top sheen,
+  // soft drop shadow so it floats over the world.
+  ctx.fillStyle = 'rgba(4,10,18,0.42)';
+  ctx.beginPath(); ctx.roundRect(x + 2, y + 4, w, h, r); ctx.fill();
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, 'rgba(16,30,46,0.88)');
+  g.addColorStop(1, 'rgba(8,16,28,0.86)');
+  ctx.fillStyle = g;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,240,210,0.35)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(216,178,106,0.5)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, r); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.beginPath(); ctx.moveTo(x + r, y + 1.5); ctx.lineTo(x + w - r, y + 1.5); ctx.stroke();
 }
 function heart(ctx, x, y, s, filled) {
   ctx.fillStyle = filled ? '#e05545' : 'rgba(255,255,255,0.22)';
@@ -69,31 +78,59 @@ export function drawHUD(ctx, w, h, s) {
 
   // Quest card, top left. Hidden on the cover: the poster sells the god,
   // the other screenshots carry the systems evidence.
-  if (s.quest && !s.coverTitle) {
-    const qw = 300;
-    glass(ctx, 18, 18, qw, 84);
-    ctx.fillStyle = '#ffd166'; ctx.fillRect(18, 18, 4, 84);
+  if (s.quest) {
+    const qw = 322;
+    glass(ctx, 18, 18, qw, 104);
+    ctx.fillStyle = '#ffd166'; ctx.fillRect(18, 18, 4, 104);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'rgba(255,209,102,0.95)';
-    ctx.font = `700 11px ${SANS}`;
-    ctx.fillText('QUEST · ' + s.quest.chapter.toUpperCase(), 36, 42);
+    ctx.font = `800 11px ${SANS}`;
+    ctx.fillText(s.quest.chapter.toUpperCase(), 36, 40);
     ctx.fillStyle = '#fff6e6';
-    ctx.font = `700 19px ${SERIF}`;
-    ctx.fillText(s.quest.title, 36, 68);
-    ctx.fillStyle = 'rgba(255,246,230,0.78)';
+    ctx.font = `700 20px ${SERIF}`;
+    ctx.fillText(s.quest.title, 36, 66);
+    ctx.fillStyle = 'rgba(255,246,230,0.82)';
     ctx.font = `500 13.5px ${SANS}`;
-    ctx.fillText(s.quest.objective, 36, 90);
+    ctx.fillText(s.quest.objective, 36, 88);
+    // Chapter progress bar, like a shipped quest tracker.
+    const total = 12, done = Math.min(total, s.questIdx || 0);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.roundRect(36, 98, qw - 110, 6, 3); ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.roundRect(36, 98, (qw - 110) * done / total, 6, 3); ctx.fill();
+    ctx.font = `800 12px ${SANS}`; ctx.textAlign = 'right';
+    ctx.fillText(done + ' / ' + total, 18 + qw - 16, 105);
     if (s.questTarget) {
       const dist = Math.round(Math.hypot(s.questTarget.x - s.player.x, s.questTarget.z - s.player.z));
-      ctx.fillStyle = '#ffd166'; ctx.font = `700 13px ${SANS}`; ctx.textAlign = 'right';
-      ctx.fillText(dist + ' m', 18 + qw - 14, 42);
-      ctx.textAlign = 'left';
+      ctx.fillStyle = '#7fe3c0'; ctx.font = `800 14px ${SANS}`;
+      ctx.fillText('◆ ' + dist + ' m', 18 + qw - 16, 40);
     }
+    ctx.textAlign = 'left';
   }
 
-  if (!s.coverTitle) drawMinimap(ctx, w - 118, 106, 96, s);
+  // Top-right expedition stats: the numbers panel shipped games carry.
+  if (s.mode === 'play') {
+    const pw = 196, px = w - pw - 18, py = 240;
+    glass(ctx, px, py, pw, 92);
+    const hours = Math.floor(((s.dayT + 0.72) % 1) * 24);
+    const mins = Math.floor((((s.dayT + 0.72) % 1) * 24 % 1) * 60);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,209,102,0.95)'; ctx.font = `800 11px ${SANS}`;
+    ctx.fillText('EXPEDITION', px + 16, py + 24);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#fff6e6'; ctx.font = `800 15px ${SANS}`;
+    ctx.fillText(String(hours).padStart(2, '0') + ':' + String(mins).padStart(2, '0'), px + pw - 16, py + 24);
+    ctx.textAlign = 'left'; ctx.font = `600 13px ${SANS}`; ctx.fillStyle = 'rgba(255,246,230,0.85)';
+    ctx.fillText('◆ God-embers', px + 16, py + 48);
+    ctx.fillText('⌖ Places found', px + 16, py + 70);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#ffd166'; ctx.font = `800 14px ${SANS}`;
+    ctx.fillText(s.embers + ' / 90', px + pw - 16, py + 48);
+    ctx.fillText((s.discovered ? s.discovered.size : 1) + ' / 15', px + pw - 16, py + 70);
+    ctx.textAlign = 'left';
+  }
 
-  if (s.mode === 'title') { /* poster: keep quest + minimap only */ }
+  drawMinimap(ctx, w - 118, 106, 96, s);
+
+  if (s.mode === 'title' || s.coverTitle) { /* poster: quest + minimap + stats, no hearts panel */ }
   else {
   // Hearts, stamina and embers, bottom left.
   glass(ctx, 18, h - 86, 232, 68);
@@ -105,12 +142,32 @@ export function drawHUD(ctx, w, h, s) {
   ctx.fillStyle = '#ffd166'; ctx.font = `700 15px ${SANS}`; ctx.textAlign = 'left';
   ctx.fillText('◆ ' + s.embers + ' embers', 196, h - 30);
 
-  // Controls hint, bottom right.
-  ctx.fillStyle = 'rgba(255,246,230,0.75)';
-  ctx.font = `500 12.5px ${SANS}`; ctx.textAlign = 'right';
-  ctx.fillText('WASD move · drag mouse look · Shift run · Space jump / glide', w - 20, h - 42);
-  ctx.fillText('E talk · F attack · M map · P pause', w - 20, h - 22);
-  ctx.textAlign = 'left';
+  // Controls as key-cap pills along the bottom, shipped-game style.
+  {
+    const keys = [['WASD', 'Move'], ['DRAG', 'Look'], ['SHIFT', 'Run'], ['SPACE', 'Jump / Glide'],
+      ['E', 'Talk'], ['F', 'Attack'], ['M', 'Atlas'], ['P', 'Pause']];
+    ctx.font = `700 11px ${SANS}`;
+    let totalW = 0;
+    const widths = keys.map(([k, label]) => {
+      const kw = ctx.measureText(k).width + 16, lw = ctx.measureText(label).width + 10;
+      totalW += kw + lw + 8;
+      return [kw, lw];
+    });
+    let kx = w - totalW - 14;
+    const ky = h - 40;
+    keys.forEach(([k, label], i) => {
+      const [kw, lw] = widths[i];
+      ctx.fillStyle = 'rgba(10,20,32,0.78)';
+      ctx.beginPath(); ctx.roundRect(kx, ky, kw, 24, 6); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,240,210,0.45)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(kx + 0.5, ky + 0.5, kw - 1, 23, 6); ctx.stroke();
+      ctx.fillStyle = '#fff6e6'; ctx.textAlign = 'center';
+      ctx.fillText(k, kx + kw / 2, ky + 16);
+      ctx.fillStyle = 'rgba(255,246,230,0.85)'; ctx.textAlign = 'left';
+      ctx.fillText(label, kx + kw + 5, ky + 16);
+      kx += kw + lw + 8;
+    });
+  }
   }
 
   // Combo counter while a fight is hot.
@@ -118,11 +175,11 @@ export function drawHUD(ctx, w, h, s) {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(20,16,10,0.45)';
     ctx.font = `900 44px ${SERIF}`;
-    ctx.fillText(s.combo + ' HITS', w - 36, h * 0.34 + 3);
+    ctx.fillText(s.combo + ' HITS', w - 250, h * 0.34 + 3);
     ctx.fillStyle = '#ffd166';
-    ctx.fillText(s.combo + ' HITS', w - 39, h * 0.34);
+    ctx.fillText(s.combo + ' HITS', w - 253, h * 0.34);
     ctx.font = `700 13px ${SANS}`; ctx.fillStyle = 'rgba(255,243,208,0.9)';
-    ctx.fillText('COMBO', w - 40, h * 0.34 + 24);
+    ctx.fillText('COMBO', w - 254, h * 0.34 + 24);
     ctx.textAlign = 'left';
   }
 
@@ -153,6 +210,7 @@ export function drawHUD(ctx, w, h, s) {
 }
 
 function drawMinimap(ctx, cx, cy, r, s) {
+  glass(ctx, cx - r - 10, cy - r - 10, r * 2 + 20, r * 2 + 34, 14);
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
   // Terrain tint sampled on a coarse grid, island-shaped.
@@ -200,8 +258,10 @@ function drawMinimap(ctx, cx, cy, r, s) {
   ctx.restore();
   ctx.strokeStyle = 'rgba(255,240,210,0.55)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
-  ctx.fillStyle = '#ffd166'; ctx.font = `700 13px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText('N', cx, cy - r - 7);
+  ctx.fillStyle = '#ffd166'; ctx.font = `800 13px ${SANS}`; ctx.textAlign = 'center';
+  ctx.fillText('N', cx, cy - r - 14);
+  ctx.font = `800 11px ${SANS}`; ctx.fillStyle = 'rgba(255,209,102,0.95)';
+  ctx.fillText('[M] ATLAS & ROUTES', cx, cy + r + 20);
   ctx.textAlign = 'left';
 }
 
@@ -374,7 +434,7 @@ export function drawEnd(ctx, w, h, s) {
 // Compact title lockup for the gameplay cover: one huge word that survives
 // a 320px thumbnail, nothing else competing with the god.
 export function drawTitleCompact(ctx, w, h) {
-  const x = 34, y = h - 108;
+  const x = 34, y = h - 152;
   ctx.textAlign = 'left';
   ctx.font = `900 96px ${SERIF}`;
   ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(18,12,6,0.72)'; ctx.lineJoin = 'round';
@@ -388,4 +448,19 @@ export function drawTitleCompact(ctx, w, h) {
   ctx.strokeText('CLIMB THE SLEEPING GOD', x + 6, y + 38);
   ctx.fillStyle = '#fff3d0';
   ctx.fillText('CLIMB THE SLEEPING GOD', x + 6, y + 38);
+  // Spec chips: the content promise, readable at thumbnail size.
+  const chips = ['15 PLACES', '12 QUESTS', '5 BIOMES', '2 BOSSES', 'GLIDE'];
+  ctx.font = `800 12.5px ${SANS}`;
+  let cx = x + 6;
+  for (const chip of chips) {
+    const cw = ctx.measureText(chip).width + 22;
+    ctx.fillStyle = 'rgba(8,16,28,0.82)';
+    ctx.beginPath(); ctx.roundRect(cx, y + 52, cw, 26, 13); ctx.fill();
+    ctx.strokeStyle = 'rgba(216,178,106,0.75)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(cx, y + 52, cw, 26, 13); ctx.stroke();
+    ctx.fillStyle = '#ffd166'; ctx.textAlign = 'center';
+    ctx.fillText(chip, cx + cw / 2, y + 69);
+    cx += cw + 8;
+  }
+  ctx.textAlign = 'left';
 }
